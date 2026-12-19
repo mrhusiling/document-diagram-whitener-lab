@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="dark" />
+  <title>Diagram Illumination Whitener Lab</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b1120;
+      --panel: #111827;
+      --border: #1e293b;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 24px;
+    }
+    .wrap { max-width: 1120px; margin: 0 auto; }
+    header { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+    h1 { font-size: 1.4rem; margin: 0; }
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 14px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 18px;
+    }
+    label { display: flex; flex-direction: column; gap: 6px; font-size: 0.85rem; color: var(--muted); }
+    input[type="range"], button, input[type="file"] { width: 100%; accent-color: var(--accent); }
+    button {
+      background: var(--accent);
+      color: #082f49;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+    }
+    .card h2 { font-size: 0.92rem; margin: 0 0 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    canvas { width: 100%; height: auto; border-radius: 8px; background: #ffffff; border: 1px solid var(--border); }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header>
+      <div>
+        <h1>Document &amp; Diagram Illumination Whitener Lab</h1>
+        <p style="margin:4px 0 0;color:var(--muted);font-size:0.9rem;">Client-side local paper-floor stretch &amp; stroke contrast simulation (Python OpenCV backend includes morphological illumination division).</p>
+      </div>
+      <div style="min-width:210px;">
+        <button id="btn-sample" type="button">Load Synthetic Shaded Diagram</button>
+      </div>
+    </header>
+
+    <section class="controls" aria-label="Whitener controls">
+      <label>Upload Diagram Image
+        <input id="file-input" type="file" accept="image/*" />
+      </label>
+      <label>White Point (<span id="wp-val">205</span>)
+        <input id="white-point" type="range" min="140" max="245" value="205" />
+      </label>
+      <label>Contrast Gamma (<span id="ct-val">1.35</span>)
+        <input id="contrast" type="range" min="1.0" max="2.4" step="0.05" value="1.35" />
+      </label>
+    </section>
+
+    <section class="grid">
+      <div class="card">
+        <h2>Before: Shadowed Desk Scan</h2>
+        <canvas id="canvas-before" width="640" height="400"></canvas>
+      </div>
+      <div class="card">
+        <h2>After: Pure #FFFFFF Print Deliverable</h2>
+        <canvas id="canvas-after" width="640" height="400"></canvas>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const beforeCanvas = document.getElementById('canvas-before');
+    const afterCanvas = document.getElementById('canvas-after');
+    const wpInput = document.getElementById('white-point');
+    const ctInput = document.getElementById('contrast');
+    const wpVal = document.getElementById('wp-val');
+    const ctVal = document.getElementById('ct-val');
+
+    function drawSyntheticSample() {
+      const ctx = beforeCanvas.getContext('2d');
+      const w = beforeCanvas.width;
+      const h = beforeCanvas.height;
+      const grad = ctx.createLinearGradient(0, 0, w, h);
+      grad.addColorStop(0, '#ebe7dc');
+      grad.addColorStop(1, '#9ca3af');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.strokeStyle = '#111827';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(56, 44, w - 112, h - 88);
+      ctx.beginPath();
+      ctx.moveTo(140, 310);
+      ctx.lineTo(480, 310);
+      ctx.lineTo(295, 110);
+      ctx.closePath();
+      ctx.stroke();
+
+      ctx.strokeStyle = '#1e3a8a';
+      ctx.beginPath();
+      ctx.arc(300, 238, 52, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = '#111827';
+      ctx.font = 'bold 16px monospace';
+      ctx.fillText('SPEC #DI-2026-01** | Client: Ac** En**** Labs', 88, 84);
+      ctx.font = '15px monospace';
+      ctx.fillText('theta = 60 deg | A = 42.50 cm^2', 195, 344);
+      applyWhiten();
+    }
+
+    function applyWhiten() {
+      const wp = Number(wpInput.value);
+      const gamma = Number(ctInput.value);
+      wpVal.textContent = String(wp);
+      ctVal.textContent = gamma.toFixed(2);
+
+      const bCtx = beforeCanvas.getContext('2d');
+      const aCtx = afterCanvas.getContext('2d');
+      afterCanvas.width = beforeCanvas.width;
+      afterCanvas.height = beforeCanvas.height;
+      const src = bCtx.getImageData(0, 0, beforeCanvas.width, beforeCanvas.height);
+      const dst = aCtx.createImageData(src.width, src.height);
+      const d = src.data;
+      const o = dst.data;
+
+      for (let i = 0; i < d.length; i += 4) {
+        const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+        let v = 255;
+        if (lum < wp) {
+          const darkness = (wp - lum) / wp;
+          v = Math.max(0, Math.min(255, Math.round(255 * (1 - Math.pow(darkness, 1 / gamma)))));
+        }
+        o[i] = v;
+        o[i + 1] = v;
+        o[i + 2] = v;
+        o[i + 3] = 255;
+      }
+      aCtx.putImageData(dst, 0, 0);
+    }
+
+    document.getElementById('btn-sample').addEventListener('click', drawSyntheticSample);
+    wpInput.addEventListener('input', applyWhiten);
+    ctInput.addEventListener('input', applyWhiten);
+    document.getElementById('file-input').addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const img = new Image();
+      img.onload = () => {
+        beforeCanvas.width = Math.min(900, img.width);
+        beforeCanvas.height = Math.round(img.height * (beforeCanvas.width / img.width));
+        beforeCanvas.getContext('2d').drawImage(img, 0, 0, beforeCanvas.width, beforeCanvas.height);
+        applyWhiten();
+        URL.revokeObjectURL(img.src);
+      };
+      img.src = URL.createObjectURL(file);
+    });
+
+    drawSyntheticSample();
+  </script>
+</body>
+</html>
